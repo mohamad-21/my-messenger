@@ -1,0 +1,116 @@
+"use client";
+
+import ConfirmAlert from "@/components/ui/confirm-alert";
+import InfiniteScroll from "@/components/ui/infinite-scroll";
+import { ChatType, SavedChatInfo } from "@/modules/chat/types";
+import { CurrentUser } from "@/modules/user/types";
+import moment from "moment";
+import React, { RefObject } from "react";
+import { useMessagesList } from "../hooks/use-messages-list";
+import { ChatMessagesResp, MessageListItem } from "../types";
+import MessageItem from "./message-item";
+
+export default function SavedMessagesList({
+  chatMessages,
+  user,
+  chatInfo,
+  containerRef,
+}: {
+  chatMessages: ChatMessagesResp;
+  user: CurrentUser;
+  chatInfo: SavedChatInfo;
+  containerRef: RefObject<HTMLDivElement | null>;
+}) {
+  const { chat } = chatInfo;
+
+  const {
+    messages,
+    isRead,
+    isFetchingNextPage,
+    hasNextPage,
+    fetchNextPage,
+    deleteConfirmId,
+    requestDelete,
+    confirmDelete,
+    isDeletingMessage,
+    onDeleteConfirmOpenChange,
+    activeInfiniteLoad
+  } = useMessagesList({
+    chatMessages,
+    user,
+    chatId: chat.id,
+    chatType: ChatType.SAVED,
+    initialLastReadAt: chatInfo.lastReadAt,
+    containerRef,
+  });
+
+  return (
+    <div className="flex flex-col gap-2 flex-1 justify-end">
+
+      {activeInfiniteLoad && (
+        <InfiniteScroll
+          hasNextPage={hasNextPage}
+          isFetchingNextPage={isFetchingNextPage}
+          fetchNextPage={fetchNextPage}
+        />
+      )}
+      {messages.map((message, index) => {
+        const messageDate = new Date(message.createdAt);
+        let isSameYear = true;
+        let showDateSeparator = false;
+        let replyTo: MessageListItem | undefined = undefined;
+
+        if (index === 0) {
+          showDateSeparator = true;
+        } else {
+          const prevMessageDate = new Date(messages[index - 1].createdAt);
+          const isSameDay =
+            messageDate.getFullYear() === prevMessageDate.getFullYear() &&
+            messageDate.getMonth() === prevMessageDate.getMonth() &&
+            messageDate.getDate() === prevMessageDate.getDate();
+
+          isSameYear = messageDate.getFullYear() === prevMessageDate.getFullYear();
+
+          if (!isSameDay) {
+            showDateSeparator = true;
+          }
+        }
+
+        if (message.replyTo) {
+          const replyToMessage = messages.find(m => m.id === message.replyTo);
+          if (replyToMessage) replyTo = replyToMessage;
+        }
+
+        return (
+          <React.Fragment key={message.id}>
+            {showDateSeparator && (
+              <div className="p-2 text-center text-xs text-muted-foreground capitalize">
+                {moment(messageDate).format(`ddd MMM${!isSameYear ? " YYYY" : ""}`)}
+              </div>
+            )}
+            <MessageItem
+              key={message.id}
+              message={message}
+              user={user}
+              chatId={chat.id}
+              onDelete={requestDelete}
+              isRead={isRead(message)}
+              replyTo={replyTo}
+            />
+          </React.Fragment>
+        );
+      })}
+
+      {deleteConfirmId &&
+        <ConfirmAlert
+          title="Delete message"
+          description="Are you sure you want to delete this message?"
+          type="destructive"
+          onConfirm={confirmDelete}
+          onOpenChange={onDeleteConfirmOpenChange}
+          disabled={isDeletingMessage}
+        />
+      }
+    </div>
+  );
+}
